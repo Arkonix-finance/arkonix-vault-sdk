@@ -1,5 +1,10 @@
 import { formatUnits, type Address, type PublicClient } from "viem";
-import { ERC20_ABI, SYNC_DEPOSIT_VAULT_ABI, ASYNC_VAULT_ABI } from "../../constants/abis";
+import {
+  ERC20_ABI,
+  SYNC_DEPOSIT_VAULT_ABI,
+  ASYNC_VAULT_ABI,
+  IERC7540_DEPOSIT_INTERFACE_ID,
+} from "../../constants/abis";
 import type { VaultMetadata } from "../../types/vaultMetadata";
 import type { VaultUserState } from "../../types/vaultUserState";
 import type { VaultType } from "../../types/transaction";
@@ -16,7 +21,12 @@ export class VaultReader {
         { address: vaultAddress, abi: SYNC_DEPOSIT_VAULT_ABI, functionName: 'asset' },
         { address: vaultAddress, abi: SYNC_DEPOSIT_VAULT_ABI, functionName: 'share' },
         { address: vaultAddress, abi: SYNC_DEPOSIT_VAULT_ABI, functionName: 'poolId' },
-        { address: vaultAddress, abi: SYNC_DEPOSIT_VAULT_ABI, functionName: 'vaultKind' },
+        {
+          address: vaultAddress,
+          abi: SYNC_DEPOSIT_VAULT_ABI,
+          functionName: 'supportsInterface',
+          args: [IERC7540_DEPOSIT_INTERFACE_ID],
+        },
         { address: vaultAddress, abi: SYNC_DEPOSIT_VAULT_ABI, functionName: 'totalAssets' },
       ],
     });
@@ -24,7 +34,7 @@ export class VaultReader {
     const asset = vaultResults[0].result as Address;
     const share = vaultResults[1].result as Address;
     const poolId = vaultResults[2].result as bigint;
-    const vaultKind = vaultResults[3].result as number;
+    const asyncDeposit = vaultResults[3].result;
     const totalAssets = vaultResults[4].result as bigint;
 
     const tokenResults = await client.multicall({
@@ -41,7 +51,15 @@ export class VaultReader {
     const shareDecimals = tokenResults[2].result as number;
     const shareSymbol = tokenResults[3].result as string;
 
-    const vaultType: VaultType = vaultKind === 0 ? 'ASYNC' : 'SYNC_DEPOSIT_ASYNC_REDEEM';
+    // Centrifuge v3.3 vaults have no vaultKind(); supportsInterface works on v3.2 and v3.3 vaults.
+    // Never guess the type: an async vault treated as sync-deposit would call deposit() instead of
+    // requestDeposit().
+    if (typeof asyncDeposit !== 'boolean') {
+      throw new Error(`Could not determine the vault type of ${vaultAddress}: supportsInterface failed`);
+    }
+    const vaultType: VaultType = asyncDeposit ? 'ASYNC' : 'SYNC_DEPOSIT_ASYNC_REDEEM';
+    // Same values as Centrifuge v3.2's VaultKind enum (Async = 0, SyncDepositAsyncRedeem = 2).
+    const vaultKind = asyncDeposit ? 0 : 2;
 
     return {
       asset, share, assetDecimals, assetSymbol, shareDecimals, shareSymbol,

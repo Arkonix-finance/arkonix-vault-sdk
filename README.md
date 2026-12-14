@@ -606,7 +606,7 @@ interface VaultMetadata {
   assetSymbol: string;      // e.g. "USDC"
   shareSymbol: string;
   poolId: bigint;
-  vaultKind: number;        // on-chain: 0 → ASYNC, otherwise SYNC_DEPOSIT_ASYNC_REDEEM
+  vaultKind: number;        // 0 → ASYNC, 2 → SYNC_DEPOSIT_ASYNC_REDEEM (v3.2 VaultKind values; prefer vaultType)
   vaultType: VaultType;
   totalAssets: bigint;
 }
