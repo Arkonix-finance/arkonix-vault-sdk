@@ -225,9 +225,9 @@ export const SYNC_DEPOSIT_VAULT_ABI = [
     type: 'function',
   },
   {
-    inputs: [],
-    name: 'vaultKind',
-    outputs: [{ name: '', type: 'uint8' }],
+    inputs: [{ name: 'interfaceId', type: 'bytes4' }],
+    name: 'supportsInterface',
+    outputs: [{ name: '', type: 'bool' }],
     stateMutability: 'view',
     type: 'function',
   },
@@ -446,10 +446,17 @@ export const ASYNC_VAULT_ABI = [
     type: 'function',
   },
   {
-    inputs: [],
-    name: 'vaultKind',
-    outputs: [{ name: '', type: 'uint8' }],
+    inputs: [{ name: 'interfaceId', type: 'bytes4' }],
+    name: 'supportsInterface',
+    outputs: [{ name: '', type: 'bool' }],
     stateMutability: 'view',
     type: 'function',
   },
 ] as const
+
+/**
+ * ERC-165 interface id of IERC7540Deposit (asynchronous deposit requests).
+ * Centrifuge AsyncVaults report it and SyncDepositVaults don't, in v3.2 and v3.3 alike. It replaces
+ * `vaultKind()`, which v3.3 vaults no longer have.
+ */
+export const IERC7540_DEPOSIT_INTERFACE_ID = '0xce3bbe50' as const

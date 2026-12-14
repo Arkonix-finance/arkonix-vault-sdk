@@ -30,7 +30,7 @@ describe("VaultReader", () => {
             { result: ASSET, status: "success" },
             { result: SHARE, status: "success" },
             { result: 1n, status: "success" },
-            { result: 0, status: "success" },
+            { result: true, status: "success" },
             { result: 1000000n, status: "success" },
           ],
           // Batch 2: token metadata
@@ -57,12 +57,12 @@ describe("VaultReader", () => {
       expect(meta.shareSymbol).toBe("vUSDC");
     });
 
-    it("returns SYNC_DEPOSIT_ASYNC_REDEEM vaultType when vaultKind is non-zero", async () => {
+    it("returns SYNC_DEPOSIT_ASYNC_REDEEM vaultType when the vault has no async deposits", async () => {
       const client = createMockClient({
         multicallResults: [
           [
             { result: ASSET }, { result: SHARE }, { result: 2n },
-            { result: 2 }, { result: 0n },
+            { result: false }, { result: 0n },
           ],
           [
             { result: 6 }, { result: "USDC" },
@@ -79,13 +79,44 @@ describe("VaultReader", () => {
     it("calls multicall twice (vault + token batches)", async () => {
       const client = createMockClient({
         multicallResults: [
-          [{ result: ASSET }, { result: SHARE }, { result: 1n }, { result: 0 }, { result: 0n }],
+          [{ result: ASSET }, { result: SHARE }, { result: 1n }, { result: true }, { result: 0n }],
           [{ result: 6 }, { result: "USDC" }, { result: 18 }, { result: "vUSDC" }],
         ],
       });
 
       await VaultReader.getMetadata(client, VAULT);
       expect(client.multicall).toHaveBeenCalledTimes(2);
+    });
+
+    it("detects the vault type with supportsInterface, which v3.2 and v3.3 vaults both have", async () => {
+      const client = createMockClient({
+        multicallResults: [
+          [{ result: ASSET }, { result: SHARE }, { result: 1n }, { result: true }, { result: 0n }],
+          [{ result: 6 }, { result: "USDC" }, { result: 18 }, { result: "vUSDC" }],
+        ],
+      });
+
+      await VaultReader.getMetadata(client, VAULT);
+      type Call = { functionName: string; args?: readonly unknown[] };
+      const [[{ contracts }]] = vi.mocked(client.multicall).mock.calls as unknown as [[{ contracts: Call[] }]];
+      expect(contracts[3]).toMatchObject({ functionName: "supportsInterface", args: ["0xce3bbe50"] });
+      expect(contracts.map((c) => c.functionName)).not.toContain("vaultKind");
+    });
+
+    it("throws instead of guessing when the vault type can't be read", async () => {
+      const client = createMockClient({
+        multicallResults: [
+          [
+            { result: ASSET, status: "success" }, { result: SHARE, status: "success" },
+            { result: 1n, status: "success" },
+            { error: new Error("execution reverted"), status: "failure" },
+            { result: 0n, status: "success" },
+          ],
+          [{ result: 6 }, { result: "USDC" }, { result: 18 }, { result: "vUSDC" }],
+        ],
+      });
+
+      await expect(VaultReader.getMetadata(client, VAULT)).rejects.toThrow(/Could not determine the vault type/);
     });
   });
 
